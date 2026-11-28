@@ -113,7 +113,7 @@ const subBox=()=>`<div class="cta"><h3 style="font-family:Georgia,serif;margin-t
 
 async function home(){
   const bn=section==='bn';
-  app.innerHTML=`<section class="hero${bn?' bn':''}"><h1>${bn?'ফেসবুক আর্কাইভ':'The Monk Who Loved History'}</h1><p>${bn?'৬০টি বাংলা ব্লগ':'History, Geopolitics &amp; Global Faultlines in the 21st Century'}</p></section>
+  app.innerHTML=`<section class="hero${bn?' bn':''}"><h1>${bn?'ফেসবুক আর্কাইভ':'The Monk Who Loved History'}</h1><p>${bn?'৬১টি বাংলা ব্লগ':'History, Geopolitics &amp; Global Faultlines in the 21st Century'}</p></section>
   <div class="tools"><input id="q" type="search" placeholder="${bn?'খুঁজুন…':'Search posts…'}" value="${esc(st.q)}"><div class="chips" id="chips"></div></div><div id="list"><p class="muted">Loading posts…</p></div>`;
   const q=document.getElementById('q');let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{st.q=q.value;load(true)},350)};
   const showCats=cats=>{
