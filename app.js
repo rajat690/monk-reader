@@ -43,8 +43,6 @@ function archive(){
 }
 // Facebook Archive is stored apart from the weekly WordPress backup.
 // English items are in the default feed; Bengali items are the Bengali section.
-const FB_EN='facebook-archive-en';
-const FB_BN='facebook-archive-bn';
 let fbPromise;
 function fbData(){
   if(!fbPromise)fbPromise=fetch(BASE+'data/facebook.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).catch(err=>{fbPromise=null;throw err});
@@ -56,10 +54,21 @@ function fbMatch(p,words){
   return words.every(w=>hay.includes(w));
 }
 let section=localStorage.section==='bn'?'bn':'en';
+const BN_DIG='০১২৩৪৫৬৭৮৯';
+const bnNum=n=>String(n).replace(/\d/g,d=>BN_DIG[d]);
+function sectionCounts(){
+  return fbData().then(d=>{
+    const posts=d.posts||[];
+    return {en:posts.filter(p=>p.section==='en').length,bn:posts.filter(p=>p.section==='bn').length};
+  }).catch(()=>({en:0,bn:0}));
+}
 function paintSection(){
   const b=document.getElementById('langsec');
-  if(b)b.textContent=section==='bn'?'English Blogs':'বাংলা ব্লগ / Bengali Blogs';
   document.body.classList.toggle('bn-mode',section==='bn');
+  sectionCounts().then(({en,bn})=>{
+    if(!b)return;
+    b.textContent=section==='bn'?`English Blogs (${en})`:`বাংলা ব্লগ / Bengali Blogs (${bnNum(bn)})`;
+  });
 }
 function setSection(next){
   section=next==='bn'?'bn':'en';
@@ -113,25 +122,11 @@ const subBox=()=>`<div class="cta"><h3 style="font-family:Georgia,serif;margin-t
 
 async function home(){
   const bn=section==='bn';
-  app.innerHTML=`<section class="hero${bn?' bn':''}"><h1>${bn?'ফেসবুক আর্কাইভ':'The Monk Who Loved History'}</h1><p>${bn?'৬০টি বাংলা ব্লগ':'History, Geopolitics &amp; Global Faultlines in the 21st Century'}</p></section>
-  <div class="tools"><input id="q" type="search" placeholder="${bn?'খুঁজুন…':'Search posts…'}" value="${esc(st.q)}"><div class="chips" id="chips"></div></div><div id="list"><p class="muted">Loading posts…</p></div>`;
+  st.cat='';
+  const n=await sectionCounts();
+  app.innerHTML=`<section class="hero${bn?' bn':''}"><h1>${bn?'ফেসবুক আর্কাইভ':'The Monk Who Loved History'}</h1><p>${bn?`${bnNum(n.bn)}টি বাংলা ব্লগ`:'History, Geopolitics &amp; Global Faultlines in the 21st Century'}</p></section>
+  <div class="tools"><input id="q" type="search" placeholder="${bn?'খুঁজুন…':'Search posts…'}" value="${esc(st.q)}"></div><div id="list"><p class="muted">Loading posts…</p></div>`;
   const q=document.getElementById('q');let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{st.q=q.value;load(true)},350)};
-  const showCats=cats=>{
-    const ch=document.getElementById('chips');if(!ch)return;
-    // Bengali is one list. Mahabharat parts sit in it with the other posts.
-    if(bn){ch.innerHTML='';return}
-    const list=cats.filter(c=>c.post_count>0&&c.slug!==FB_BN).sort((a,b)=>b.post_count-a.post_count);
-    ch.innerHTML=[{slug:'',name:'All'},...list].map(c=>`<button class="chip ${c.slug===st.cat?'on':''}" data-s="${c.slug}">${c.name}</button>`).join('');
-    ch.onclick=e=>{const s=e.target.dataset.s;if(s===undefined)return;st.cat=s;ch.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.s===s));load(true)};
-  };
-  if(bn)showCats([]);
-  else{
-    const withFb=cats=>fbData().then(d=>{
-      const en=(d.categories||[]).find(c=>c.slug===FB_EN);
-      return [...cats.filter(c=>c.slug!==FB_EN&&c.slug!==FB_BN),...(en?[en]:[])];
-    }).catch(()=>cats).then(showCats);
-    liveGet(`${API}/categories?number=100`).then(d=>withFb(d.categories)).catch(()=>archive().then(d=>withFb(d.categories)).catch(()=>withFb([])));
-  }
   load(true);
 }
 function cardHtml(x){
@@ -143,34 +138,23 @@ function cardHtml(x){
 async function load(reset){
   if(reset){st.page=1;st.posts=[];st.bundle=null}
   const list=document.getElementById('list');
-  const bundled=section==='bn'||st.cat===FB_EN||!st.cat;
-  if(bundled){
-    if(!st.bundle){
-      try{
-        if(section==='bn')st.bundle=await fbList('bn',st.q);
-        else if(st.cat===FB_EN)st.bundle=await fbList('en',st.q);
-        else{
-          const wp=await allWp(st.q);
-          const fb=await fbList('en',st.q);
-          st.bundle=[...wp,...fb].sort((a,b)=>new Date(b.date)-new Date(a.date));
-        }
-      }catch(e){
-        if(list)list.innerHTML='<p class="muted">Could not load posts. You may be offline.</p>';
-        return;
-      }
-    }
-    const start=(st.page-1)*10;
-    st.posts.push(...st.bundle.slice(start,start+10));
-    st.found=st.bundle.length;
-    st.page++;
-  }else{
-    const p=new URLSearchParams({number:10,page:st.page,fields:'ID,slug,title,date,excerpt,featured_image,post_thumbnail,attachments,content'});
-    if(st.cat)p.set('category',st.cat);if(st.q)p.set('search',st.q);
+  if(!st.bundle){
     try{
-      const d=await liveGet(`${API}/posts/?${p}`).catch(()=>localPosts({cat:st.cat,q:st.q,page:st.page,number:10}));
-      st.posts.push(...d.posts);st.found=d.found;st.page++;
-    }catch(e){if(list)list.innerHTML='<p class="muted">Could not load posts. You may be offline.</p>';return}
+      if(section==='bn')st.bundle=await fbList('bn',st.q);
+      else{
+        const wp=await allWp(st.q);
+        const fb=await fbList('en',st.q);
+        st.bundle=[...wp,...fb].sort((a,b)=>new Date(b.date)-new Date(a.date));
+      }
+    }catch(e){
+      if(list)list.innerHTML='<p class="muted">Could not load posts. You may be offline.</p>';
+      return;
+    }
   }
+  const start=(st.page-1)*10;
+  st.posts.push(...st.bundle.slice(start,start+10));
+  st.found=st.bundle.length;
+  st.page++;
   if(!document.getElementById('list'))return;
   list.innerHTML=st.posts.length?st.posts.map(cardHtml).join(''):'<p class="muted">No posts found.</p>';
   if(st.posts.length<st.found){const b=document.createElement('button');b.className='more';b.textContent=section==='bn'?'আরও পড়ুন':'Load more';b.onclick=()=>load();list.append(b)}
