@@ -42,10 +42,9 @@ function archive(){
   return archivePromise;
 }
 // Facebook Archive is stored apart from the weekly WordPress backup.
-// English items are in the default feed; Bengali items only under their own chip.
+// English items are in the default feed; Bengali items are the Bengali section.
 const FB_EN='facebook-archive-en';
 const FB_BN='facebook-archive-bn';
-const SERIES='Amader Mahabharat';
 let fbPromise;
 function fbData(){
   if(!fbPromise)fbPromise=fetch(BASE+'data/facebook.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).catch(err=>{fbPromise=null;throw err});
@@ -114,17 +113,15 @@ const subBox=()=>`<div class="cta"><h3 style="font-family:Georgia,serif;margin-t
 
 async function home(){
   const bn=section==='bn';
-  app.innerHTML=`<section class="hero${bn?' bn':''}"><h1>${bn?'ফেসবুক আর্কাইভ':'The Monk Who Loved History'}</h1><p>${bn?'৫২টি বাংলা ব্লগ':'History, Geopolitics &amp; Global Faultlines in the 21st Century'}</p></section>
+  app.innerHTML=`<section class="hero${bn?' bn':''}"><h1>${bn?'ফেসবুক আর্কাইভ':'The Monk Who Loved History'}</h1><p>${bn?'৬৪টি বাংলা ব্লগ':'History, Geopolitics &amp; Global Faultlines in the 21st Century'}</p></section>
   <div class="tools"><input id="q" type="search" placeholder="${bn?'খুঁজুন…':'Search posts…'}" value="${esc(st.q)}"><div class="chips" id="chips"></div></div><div id="list"><p class="muted">Loading posts…</p></div>`;
   const q=document.getElementById('q');let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{st.q=q.value;load(true)},350)};
   const showCats=cats=>{
     const ch=document.getElementById('chips');if(!ch)return;
-    if(bn){ch.innerHTML=`<button class="chip ${st.cat===SERIES?'on':''}" data-s="${SERIES}">আমাদের মহাভারত</button><button class="chip ${st.cat===''?'on':''}" data-s="">সব</button>`;
-      ch.onclick=e=>{const s=e.target.dataset.s;if(s===undefined)return;st.cat=s;ch.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.s===s));load(true)};
-      return}
+    // Bengali is one list. Mahabharat parts sit in it with the other posts.
+    if(bn){ch.innerHTML='';return}
     const list=cats.filter(c=>c.post_count>0&&c.slug!==FB_BN).sort((a,b)=>b.post_count-a.post_count);
-    const seriesChip={slug:SERIES,name:'Amader Mahabharat'};
-    ch.innerHTML=[{slug:'',name:'All'},...list,seriesChip].map(c=>`<button class="chip ${c.slug===st.cat?'on':''}" data-s="${c.slug}">${c.name}</button>`).join('');
+    ch.innerHTML=[{slug:'',name:'All'},...list].map(c=>`<button class="chip ${c.slug===st.cat?'on':''}" data-s="${c.slug}">${c.name}</button>`).join('');
     ch.onclick=e=>{const s=e.target.dataset.s;if(s===undefined)return;st.cat=s;ch.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',b.dataset.s===s));load(true)};
   };
   if(bn)showCats([]);
@@ -146,13 +143,12 @@ function cardHtml(x){
 async function load(reset){
   if(reset){st.page=1;st.posts=[];st.bundle=null}
   const list=document.getElementById('list');
-  const bundled=section==='bn'||st.cat===FB_EN||st.cat===SERIES||!st.cat;
+  const bundled=section==='bn'||st.cat===FB_EN||!st.cat;
   if(bundled){
     if(!st.bundle){
       try{
-        if(section==='bn')st.bundle=await fbList('bn',st.q,st.cat===SERIES?SERIES:'');
+        if(section==='bn')st.bundle=await fbList('bn',st.q);
         else if(st.cat===FB_EN)st.bundle=await fbList('en',st.q);
-        else if(st.cat===SERIES)st.bundle=await fbList('en',st.q,SERIES);
         else{
           const wp=await allWp(st.q);
           const fb=await fbList('en',st.q);
@@ -193,10 +189,10 @@ async function seriesBox(p){
   const parts=await fbList(p.section,'',p.series);
   const i=parts.findIndex(x=>String(x.ID)===String(p.ID));
   const prev=i>0?parts[i-1]:null,next=i>=0&&i<parts.length-1?parts[i+1]:null;
+  if(!prev&&!next)return '';
   const bn=p.section==='bn';
-  const links=parts.map(x=>`<a class="chip ${String(x.ID)===String(p.ID)?'on':''}" href="#/post/${x.ID}">${bn?'পর্ব':'Part'} ${x.part}</a>`).join('');
   const nav=`${prev?`<a class="back" href="#/post/${prev.ID}">← ${bn?'আগের পর্ব':'Previous part'}</a>`:''}${next?`<a class="back" href="#/post/${next.ID}">${bn?'পরের পর্ব':'Next part'} →</a>`:''}`;
-  return `<div class="series-box"><p>${bn?'আমাদের মহাভারত':'Amader Mahabharat'}</p><div class="series-parts">${links}</div><div class="series-nav">${nav}</div></div>`;
+  return `<div class="series-nav">${nav}</div>`;
 }
 function about(){
   document.title='About – The Monk Who Loved History';
